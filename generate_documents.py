@@ -471,11 +471,11 @@ def create_presentation(output_path):
 
     tech_items = [
         ("React 18 & TypeScript", "Strict type safety across domain types (UserIntent, RequestedAction, ScamIndicator, RiskLevel) ensuring zero runtime surprises."),
-        ("Vite 6 Fast Bundler", "Production bundle is only 227 kB JS and 16 kB CSS, compiling in under 6 seconds with instant hot-module replacement."),
+        ("Vite 6 Fast Bundler", "Production bundle is ~244 kB JS and ~19.5 kB CSS, compiling cleanly via TypeScript + Vite."),
         ("Vanilla CSS Design Tokens", "Curated HSL dark palette with high-contrast accessibility (WCAG 2.2 AA compliant), visible focus rings, and aria-live regions."),
-        ("Vitest Test Suite", "33 automated unit and component tests passing with 100% success rate, verifying all 8 demo scenarios and edge cases."),
-        ("Zero Server Dependency", "Completely self-contained static application that can be hosted on Vercel, Netlify, GitHub Pages, or run completely offline."),
-        ("0 Security Vulnerabilities", "Clean npm audit with zero moderate, high, or critical vulnerabilities across all dependencies.")
+        ("Vitest Test Suite", "46 automated unit and component tests passing with 100% success rate, verifying all 8 demo scenarios and edge cases."),
+        ("Zero Server Dependency", "Completely self-contained static application with strict CSP headers (vercel.json) for Vercel, Netlify, or offline use."),
+        ("Privacy & Secret Redaction", "Masks OTPs, PINs, passwords, and card numbers in findings and exports; zero LocalStorage or network telemetry.")
     ]
 
     for idx, (title, desc) in enumerate(tech_items):
@@ -818,9 +818,8 @@ def create_word_document(output_path):
     add_bullet("Lightweight, clean, accessible vector icons for all user interface elements.", "Lucide React:")
 
     add_heading_2("Testing & Verification Suite")
-    add_bullet("Blazing fast unit and integration test runner executing 33 comprehensive tests in ~2.9 seconds.", "Vitest 5.0:")
-    add_bullet("Simulates real user clicks, radio button selections, and form clearing to verify accessible DOM interactions.", "React Testing Library & JSDOM:")
-    add_bullet("Automated Chromium browser testing verifying real user workflows, live demo clicks, and modals.", "Antigravity Browser Subagent:")
+    add_bullet("Fast unit and integration test runner executing 46 automated tests covering engine rules, scenarios, and UI interactions.", "Vitest 5.0:")
+    add_bullet("Simulates user clicks, arrow-key radiogroup navigation, Escape modal closing, and form validation in JSDOM.", "React Testing Library & JSDOM:")
 
     add_heading_2("100% Client-Side Privacy Stack")
     add_bullet("Zero external cloud APIs are called during text evaluation. Message text is held only in computer RAM and is instantly erased when the user clicks 'Clear'.", "Zero-Telemetry Architecture:")
@@ -833,13 +832,13 @@ def create_word_document(output_path):
     add_body("Here is the chronological engineering journey followed to develop TrustPause:")
 
     add_heading_2("Phase 1: Domain Modeling & Threat Analysis")
-    add_body("We started by analyzing the official advisories issued by the Reserve Bank of India (RBI) and the National Payments Corporation of India (NPCI). We categorized the top payment scams into 12 core fraud vectors, including UPI PIN traps, advance-fee refunds, remote-access screen hijacking, and CEO/manager impersonation.")
+    add_body("We started by analyzing the official advisories issued by the Reserve Bank of India (RBI) and the National Payments Corporation of India (NPCI). We categorized the top payment scams into 15 modular fraud vectors, including UPI PIN traps, fake refund claims, advance-fee refunds, remote-access screen hijacking, channel switching, and CEO/manager impersonation.")
 
     add_heading_2("Phase 2: Building the Detection Engine (engine/)")
     add_body("We implemented an explainable, deterministic rule engine structured into separate focused modules:")
     add_bullet("Tokenizes the text into sentences, identifies negation words ('never', 'do not'), detects safety advisories ('Bank will never ask for your PIN'), and detects reported past speech ('The caller told me to pay, but I refused'). This prevents false alarms on genuine bank safety notices.", "contextParser.ts:")
     add_bullet("Extracts explicit imperative commands from the message text (Pay Fee, Approve Payment, Enter UPI PIN, Click Link, Share OTP, Install Remote Tool, etc.).", "intentDetector.ts:")
-    add_bullet("Implements 12 independent fraud vector rules with plain-English rationales and severity classifications (LOW, MEDIUM, HIGH, CRITICAL).", "scamIndicators.ts:")
+    add_bullet("Implements 15 independent fraud vector rules with plain-English rationales and severity classifications (LOW, MEDIUM, HIGH, CRITICAL).", "scamIndicators.ts:")
     add_bullet("Inspects web links locally without loading them, identifying URL shorteners (bit.ly), raw IP addresses, and brand-spoofing keywords.", "urlAnalyzer.ts:")
     add_bullet("Detects and masks active OTPs and credit card numbers.", "privacyScanner.ts:")
     add_bullet("Calculates a transparent 0-100 score, deduplicating repetitive words, and enforcing an absolute CRITICAL override if an OTP or UPI PIN trap is detected.", "riskScoring.ts:")
@@ -856,7 +855,7 @@ def create_word_document(output_path):
     add_bullet("Educational guides explaining the innovation, NPCI guidelines, privacy architecture, and report export.", "Modals:")
 
     add_heading_2("Phase 4: Automated Testing & Verification")
-    add_body("We wrote 33 comprehensive automated tests covering:")
+    add_body("We wrote 46 comprehensive automated tests covering:")
     add_bullet("Validating expected risk levels and key findings for all 8 scenarios.", "Every Predefined Demo Scenario:")
     add_bullet("Testing messages like 'Never share your OTP' to guarantee they are recognized as safety advice, not attacks.", "Advisory & Negation Filtering:")
     add_bullet("Testing empty messages, single words, and 10,000+ character stress tests.", "Edge Cases & Long Text:")
@@ -881,7 +880,7 @@ def create_word_document(output_path):
     add_bullet("Open your browser and navigate to http://localhost:5173 to interact with the application.", "4. Open in Browser:")
 
     add_heading_2("Other Useful Commands")
-    add_bullet("`npm test` — Executes all 33 automated tests.", "Run Tests:")
+    add_bullet("`npm test` — Executes all 46 automated tests.", "Run Tests:")
     add_bullet("`npm run build` — Compiles TypeScript and creates the production distribution in `dist/`.", "Production Build:")
     add_bullet("`npm run preview` — Locally previews the compiled production build.", "Preview Build:")
 
@@ -904,7 +903,7 @@ def create_word_document(output_path):
 
     add_heading_2("Step 3: Click 'Analyse Message'")
     add_body("Click the blue 'Analyse Message' button. Within milliseconds, the Results Dashboard will display:")
-    add_bullet("LOW RISK INDICATORS (Green), CAUTION ADVISED (Amber), HIGH RISK DETECTED (Orange/Red), or CRITICAL WARNING (Red).", "1. Overall Risk Banner:")
+    add_bullet("LOW RISK INDICATORS (Green), CAUTION (Amber), HIGH RISK (Orange/Red), or CRITICAL WARNING (Red).", "1. Overall Risk Banner:")
     add_bullet("A transparent score from 0 to 100 with confidence assessment.", "2. Heuristic Risk Score:")
     add_bullet("Visually places your stated goal side-by-side with what the message asks you to do, clearly highlighting any contradiction.", "3. Intent Comparison Hero Card:")
     add_bullet("Explains the underlying payment rule (e.g. why legitimate refunds never ask for upfront fees).", "4. Why This Matters Box:")
