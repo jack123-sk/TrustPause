@@ -66,12 +66,15 @@ export type IndicatorCategory =
   | 'OTP_OR_CREDENTIAL_THEFT'
   | 'UPI_PIN_OR_COLLECT_TRAP'
   | 'ADVANCE_FEE_OR_FAKE_PRIZE'
+  | 'FAKE_REFUND_CLAIM'
   | 'REMOTE_ACCESS_OR_MALWARE'
   | 'URGENCY_OR_PRESSURE'
   | 'ACCOUNT_SUSPENSION_OR_THREAT'
   | 'IMPERSONATION'
   | 'SUSPICIOUS_LINK_OR_SHORTENER'
-  | 'AVOID_VERIFICATION';
+  | 'AVOID_VERIFICATION'
+  | 'SENSITIVE_INFO_REQUEST'
+  | 'CHANNEL_SWITCH';
 
 export interface ScamIndicator {
   id: string;
@@ -90,14 +93,21 @@ export interface ExtractedUrl {
   protocol: string;
   isShortener: boolean;
   isIpAddress: boolean;
+  isIdn: boolean;
   isSuspiciousPattern: boolean;
   isFictionalDemo: boolean;
   note?: string;
 }
 
+export interface ScoreFactor {
+  label: string;
+  points: number;
+}
+
 export interface PrivacyDetection {
   containsPotentialOtp: boolean;
   containsPotentialCard: boolean;
+  containsPotentialPassword?: boolean;
   maskedSnippetNotice?: string;
 }
 
@@ -115,6 +125,8 @@ export interface AnalysisResult {
   extractedUrls: ExtractedUrl[];
   privacyDetection: PrivacyDetection;
   recommendedNextSteps: string[];
+  scoreFactors: ScoreFactor[];
+  heuristicNote: string;
   confidenceAssessment: string;
   disclaimer: string;
   processingTimeMs: number;

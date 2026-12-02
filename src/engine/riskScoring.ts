@@ -5,14 +5,15 @@
  * regardless of overall numerical score.
  */
 
-import { RiskLevel, ScamIndicator, IntentMismatchStatus } from '../types';
+import { RiskLevel, ScamIndicator, IntentMismatchStatus, ScoreFactor } from '../types';
 
 export interface ScoreBreakdown {
   numericalScore: number;
   overallRisk: RiskLevel;
   criticalOverrideTriggered: boolean;
-  scoreFactors: Array<{ label: string; points: number }>;
+  scoreFactors: ScoreFactor[];
   confidenceAssessment: string;
+  heuristicNote: string;
 }
 
 export function calculateRiskScore(
@@ -20,7 +21,7 @@ export function calculateRiskScore(
   mismatchStatus: IntentMismatchStatus,
   isPureInformational: boolean
 ): ScoreBreakdown {
-  const scoreFactors: Array<{ label: string; points: number }> = [];
+  const scoreFactors: ScoreFactor[] = [];
   let baseScore = 0;
 
   // 1. Intent Mismatch Contribution
@@ -35,7 +36,7 @@ export function calculateRiskScore(
     const points = 45;
     baseScore += points;
     scoreFactors.push({
-      label: 'Inherently Dangerous Action (OTP disclosure or Remote Device Access)',
+      label: 'Inherently Dangerous Action (OTP/Password disclosure or Remote Access)',
       points,
     });
   } else if (mismatchStatus === 'MATCH_WITH_PRESSURE') {
@@ -58,7 +59,6 @@ export function calculateRiskScore(
   const categoryMaxPoints: Record<string, number> = {};
 
   for (const ind of indicators) {
-    // Keep highest score per category to prevent runaway duplicate scoring
     const currentMax = categoryMaxPoints[ind.category] || 0;
     if (ind.scoreContribution > currentMax) {
       categoryMaxPoints[ind.category] = ind.scoreContribution;
@@ -105,8 +105,13 @@ export function calculateRiskScore(
 
   const confidenceAssessment =
     indicators.length >= 2 || criticalOverrideTriggered
-      ? 'High confidence heuristic assessment based on explicit evidence.'
-      : 'Moderate confidence heuristic assessment. Evaluate context independently.';
+      ? 'High heuristic confidence based on multiple explicit evidence signals or a critical security trigger.'
+      : indicators.length === 1 || mismatchStatus === 'CONTRADICTION'
+      ? 'Moderate heuristic confidence based on explicit text cues. Verify sender and context independently.'
+      : 'Limited evidence in message text alone. Absence of indicators does not prove sender authenticity.';
+
+  const heuristicNote =
+    'This score (0–100) is a deterministic rule-based heuristic assessment derived from the factors above—it is not a statistical probability of fraud and cannot guarantee that an unflagged message is safe.';
 
   return {
     numericalScore: finalScore,
@@ -114,5 +119,6 @@ export function calculateRiskScore(
     criticalOverrideTriggered,
     scoreFactors,
     confidenceAssessment,
+    heuristicNote,
   };
 }

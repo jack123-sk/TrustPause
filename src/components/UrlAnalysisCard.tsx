@@ -23,21 +23,31 @@ export const UrlAnalysisCard: React.FC<UrlAnalysisCardProps> = ({ urls }) => {
               <span className="evidence-indicator-name" style={{ fontFamily: 'var(--font-mono)' }}>
                 {u.hostname}
               </span>
-              <span
-                className={`severity-pill ${
-                  u.isShortener || u.isIpAddress || u.isSuspiciousPattern
-                    ? 'HIGH'
-                    : 'LOW'
-                }`}
-              >
-                {u.isShortener
-                  ? 'SHORTENED LINK'
-                  : u.isIpAddress
-                  ? 'RAW IP HOST'
-                  : u.isFictionalDemo
-                  ? 'DEMO LINK'
-                  : 'STANDARD URL'}
-              </span>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                <span className="severity-pill LOW" style={{ borderColor: 'var(--border-medium)', backgroundColor: 'var(--bg-tertiary)', color: 'var(--text-secondary)' }}>
+                  {u.protocol}
+                </span>
+                {u.isIdn && (
+                  <span className="severity-pill HIGH">IDN / PUNYCODE</span>
+                )}
+                <span
+                  className={`severity-pill ${
+                    u.isShortener || u.isIpAddress || u.isIdn || u.isSuspiciousPattern
+                      ? 'HIGH'
+                      : 'LOW'
+                  }`}
+                >
+                  {u.isShortener
+                    ? 'SHORTENED LINK'
+                    : u.isIpAddress
+                    ? 'RAW IP HOST'
+                    : u.isFictionalDemo
+                    ? 'DEMO LINK'
+                    : u.isSuspiciousPattern
+                    ? 'SUSPICIOUS PATTERN'
+                    : 'UNVERIFIED URL'}
+                </span>
+              </div>
             </div>
 
             <div className="evidence-matched-snippet" style={{ color: '#93c5fd' }}>
@@ -46,13 +56,14 @@ export const UrlAnalysisCard: React.FC<UrlAnalysisCardProps> = ({ urls }) => {
 
             {u.note && (
               <p className="evidence-explanation" style={{ color: '#fef08a' }}>
-                <AlertCircle size={13} style={{ display: 'inline', marginRight: '4px' }} />
+                <AlertCircle size={13} style={{ display: 'inline', marginRight: '4px' }} aria-hidden="true" />
                 {u.note}
               </p>
             )}
 
             <p style={{ fontSize: '0.75rem', color: 'var(--text-dim)', marginTop: '4px' }}>
-              Safety note: TrustPause inspects URL text patterns locally and never loads external websites.
+              Safety note: TrustPause inspects URL text patterns locally, never loads external websites,
+              and cannot establish the reputation or safety of a domain from its text alone.
             </p>
           </div>
         ))}

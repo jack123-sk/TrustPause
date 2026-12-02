@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { UserIntent } from '../types';
 import { USER_INTENT_OPTIONS } from '../data/demoScenarios';
 import { ArrowDownLeft, ArrowUpRight, ShieldCheck, KeyRound, HelpCircle } from 'lucide-react';
@@ -20,6 +20,26 @@ export const IntentSelector: React.FC<IntentSelectorProps> = ({
   selectedIntent,
   onSelectIntent,
 }) => {
+  const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  const handleKeyDown = (e: React.KeyboardEvent, index: number) => {
+    const count = USER_INTENT_OPTIONS.length;
+    let nextIndex: number | null = null;
+
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      nextIndex = (index + 1) % count;
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      nextIndex = (index - 1 + count) % count;
+    }
+
+    if (nextIndex !== null) {
+      e.preventDefault();
+      const nextOption = USER_INTENT_OPTIONS[nextIndex];
+      onSelectIntent(nextOption.id);
+      buttonRefs.current[nextIndex]?.focus();
+    }
+  };
+
   return (
     <div className="intent-selector-wrapper">
       <div className="card-header-bar">
@@ -34,20 +54,24 @@ export const IntentSelector: React.FC<IntentSelectorProps> = ({
         role="radiogroup"
         aria-labelledby="intent-heading"
       >
-        {USER_INTENT_OPTIONS.map((opt) => {
+        {USER_INTENT_OPTIONS.map((opt, idx) => {
           const isSelected = selectedIntent === opt.id;
           return (
             <button
               key={opt.id}
+              ref={(el) => {
+                buttonRefs.current[idx] = el;
+              }}
               type="button"
               role="radio"
               aria-checked={isSelected}
               className={`intent-option ${isSelected ? 'selected' : ''}`}
               onClick={() => onSelectIntent(opt.id)}
+              onKeyDown={(e) => handleKeyDown(e, idx)}
             >
               <div className="intent-option-header">
                 <span className="intent-icon-wrapper">
-                  {ICONS[opt.icon] || <ShieldCheck size={20} />}
+                  {ICONS[opt.icon] || <ShieldCheck size={20} aria-hidden="true" />}
                 </span>
                 <span className="intent-option-title">{opt.label}</span>
               </div>

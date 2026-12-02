@@ -20,7 +20,6 @@ import { buildExplanationAndSteps } from './explanationBuilder';
 export function analyzeMessage(rawText: string, intent: UserIntent): AnalysisResult {
   const startTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
-  // 1. Sanitize and length check
   const text = (rawText || '').trim();
 
   // Edge case: empty message
@@ -32,52 +31,78 @@ export function analyzeMessage(rawText: string, intent: UserIntent): AnalysisRes
       detectedActions: [],
       intentMismatchStatus: 'UNSPECIFIED_INTENT',
       primaryMismatchTitle: 'No Message Content Provided',
-      primaryMismatchExplanation: 'Please paste a suspicious message or choose an illustrative demo scenario to begin analysis.',
-      whyItMatters: 'TrustPause requires message text to evaluate intent compatibility and detect scam indicators.',
+      primaryMismatchExplanation:
+        'Please paste a suspicious message or choose an illustrative demo scenario to begin analysis.',
+      whyItMatters:
+        'TrustPause requires message text to evaluate intent compatibility and detect scam indicators.',
       detectedIndicators: [],
       negatedAdvisoriesDetected: [],
       extractedUrls: [],
-      privacyDetection: { containsPotentialOtp: false, containsPotentialCard: false },
-      recommendedNextSteps: ['Paste an SMS, WhatsApp message, or email text into the input field.'],
+      privacyDetection: {
+        containsPotentialOtp: false,
+        containsPotentialCard: false,
+        containsPotentialPassword: false,
+      },
+      recommendedNextSteps: [
+        'Paste an SMS, WhatsApp message, or email text into the input field.',
+      ],
+      scoreFactors: [],
+      heuristicNote:
+        'No message text was provided to score.',
       confidenceAssessment: 'No input provided.',
-      disclaimer: 'TrustPause provides heuristic analysis to assist personal decision-making.',
+      disclaimer:
+        'TrustPause provides heuristic analysis to assist personal decision-making and cannot guarantee safety.',
       processingTimeMs: 0,
       isPureInformational: false,
     };
   }
 
-  // 2. Scan for privacy tokens (OTPs, PINs, card numbers)
+  // 1. Scan for privacy tokens (OTPs, PINs, passwords, card numbers)
   const privacyDetection = scanPrivacy(text);
 
-  // 3. Analyze linguistic context (advisories, negations, reported narrative)
+  // 2. Analyze linguistic context (advisories, negations, hypotheticals, reported narrative)
   const context = analyzeMessageContext(text);
 
-  // 4. Extract and inspect embedded URLs safely
+  // 3. Extract and inspect embedded URLs safely
   const extractedUrls = extractAndAnalyzeUrls(text);
 
-  // 5. Extract actions requested by the message
+  // 4. Extract actions requested by the message
   const detectedActions = extractRequestedActions(text, context);
 
-  // 6. Compare requested actions against user intent
-  const comparison = compareIntentWithActions(intent, detectedActions, context);
-
-  // 7. Detect independent scam indicators
+  // 5. Detect independent scam indicators
   const detectedIndicators = detectScamIndicators(text, context, extractedUrls);
 
-  // 8. Calculate risk score and level
+  const hasPressureSignals = detectedIndicators.some(
+    (ind) =>
+      ind.category === 'URGENCY_OR_PRESSURE' ||
+      ind.category === 'AVOID_VERIFICATION' ||
+      ind.category === 'IMPERSONATION' ||
+      ind.category === 'ACCOUNT_SUSPENSION_OR_THREAT'
+  );
+
+  // 6. Compare requested actions against user intent
+  const comparison = compareIntentWithActions(
+    intent,
+    detectedActions,
+    context,
+    hasPressureSignals
+  );
+
+  // 7. Calculate risk score and level
   const scoring = calculateRiskScore(
     detectedIndicators,
     comparison.status,
     context.isEntirelyInformational
   );
 
-  // 9. Build plain-English explanation and recommended next steps
+  // 8. Build plain-English explanation and recommended next steps
   const explanationGuidance = buildExplanationAndSteps(
     scoring.overallRisk,
     comparison.status,
     detectedIndicators,
     intent,
-    context.isEntirelyInformational
+    context.isEntirelyInformational,
+    detectedActions
   );
 
   const endTime = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -97,6 +122,8 @@ export function analyzeMessage(rawText: string, intent: UserIntent): AnalysisRes
     extractedUrls,
     privacyDetection,
     recommendedNextSteps: explanationGuidance.recommendedSteps,
+    scoreFactors: scoring.scoreFactors,
+    heuristicNote: scoring.heuristicNote,
     confidenceAssessment: scoring.confidenceAssessment,
     disclaimer: explanationGuidance.disclaimer,
     processingTimeMs,

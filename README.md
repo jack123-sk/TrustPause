@@ -3,8 +3,8 @@
 > **Pause. Understand. Protect.**
 > *A Human-Centred Cybersecurity Application for Digital Payment Safety.*
 
-[![Tests](https://img.shields.io/badge/Vitest-33%20Passed-10b981.svg)](tests/)
-[![Security](https://img.shields.io/badge/Security-0%20Vulnerabilities-10b981.svg)](SECURITY.md)
+[![Tests](https://img.shields.io/badge/Vitest-46%20Passed-10b981.svg)](tests/)
+[![Security](https://img.shields.io/badge/Security-Client--Side%20CSP-10b981.svg)](SECURITY.md)
 [![Privacy](https://img.shields.io/badge/Privacy-100%25%20Local%20Client--Side-3b82f6.svg)](docs/ARCHITECTURE.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -25,9 +25,9 @@ Consider a consumer expecting a ₹2,000 refund from an e-commerce platform. The
 * **User Intention:** **RECEIVE MONEY**
 * **Requested Action:** **APPROVE A PAYMENT**
 
-The user expects funds to arrive in their account, but the message instructs them to authorize an outgoing debit. Traditional security tools that only inspect sender domains or URL blocklists often miss this deception if the link is fresh or sent via direct WhatsApp/SMS channels.
+The user expects funds to arrive in their account, but the message instructs them to authorize an outgoing debit. Traditional warnings that focus mainly on suspicious links, unknown senders, or known malicious domains may miss this mismatch when a scam uses a fresh link, plain SMS text, or an unfamiliar phone number.
 
-**TrustPause solves this by introducing intention-aware message analysis:** it explicitly compares what the user is trying to accomplish against what the message demands, flagging dangerous contradictions in plain language before money leaves their account.
+**TrustPause complements existing defenses with intention-aware message analysis:** it explicitly compares what the user is trying to accomplish against what the message demands, flagging contradictions and pressure tactics in plain language before money leaves their account.
 
 ---
 
@@ -111,7 +111,7 @@ src/
 │   ├── urlAnalyzer.ts         # Local domain extraction, shorteners, IP hosts, phishing keywords
 │   ├── privacyScanner.ts      # Detection and masking of OTPs and card numbers
 │   ├── intentDetector.ts      # Action extraction & intention compatibility matrix
-│   ├── scamIndicators.ts      # 12 independent fraud vector rules (OTP, AnyDesk, UPI PIN, etc.)
+│   ├── scamIndicators.ts      # 15 independent fraud vector rules (OTP, AnyDesk, UPI PIN, etc.)
 │   ├── riskScoring.ts         # Deterministic scoring (0-100) with critical safety overrides
 │   ├── explanationBuilder.ts  # Plain-English summaries and tailored next steps
 │   └── analyzer.ts            # Main pipeline orchestrator
@@ -119,6 +119,10 @@ src/
 │   └── demoScenarios.ts       # 8 competition demo scenarios with pedagogical takeaways
 └── components/                # Accessible React UI components
 ```
+
+### Static Deployment
+
+TrustPause builds to a static `dist/` bundle and includes [`vercel.json`](vercel.json) with strict security headers. See [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) for Vercel and Netlify instructions.
 
 ### Risk Level Classifications
 

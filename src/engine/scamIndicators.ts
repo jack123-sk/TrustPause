@@ -1,7 +1,7 @@
 /**
  * Scam Indicator Detection Modules
  * Evaluates contextual evidence across multiple fraud vectors.
- * Incorporates linguistic context to prevent false alarms on advisories or receipts.
+ * Incorporates linguistic context to prevent false alarms on advisories, hypotheticals, or receipts.
  */
 
 import { ScamIndicator, ExtractedUrl } from '../types';
@@ -18,35 +18,41 @@ export interface IndicatorRule {
   matcher: (text: string, context: MessageContext, urls: ExtractedUrl[]) => string | null;
 }
 
+const CURRENCY_AMOUNT = '(?:(?:₹|rs\\.?|inr|\\$)\\s*[\\d,]+(?:\\.\\d+)?)';
+
+function matchImperativePatterns(
+  text: string,
+  context: MessageContext,
+  patterns: RegExp[]
+): string | null {
+  for (const p of patterns) {
+    const match = text.match(p);
+    if (match && isClauseImperative(match[0], context)) {
+      return match[0];
+    }
+  }
+  return null;
+}
+
 export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
-  // 1. CRITICAL: Request to Share OTP or Passwords
+  // 1. CRITICAL: Request to Share OTP, Passwords, or CVV
   {
     id: 'req-share-otp',
     category: 'OTP_OR_CREDENTIAL_THEFT',
-    name: 'Request to Disclose OTP / Passcode',
+    name: 'Request to Disclose OTP, Password, or Secret',
     severity: 'CRITICAL',
     scoreContribution: 40,
     explanation:
-      'The message explicitly requests that you share an OTP, verification code, or password.',
+      'The message explicitly requests that you share an OTP, verification code, password, or card CVV.',
     whyItMatters:
-      'One-Time Passwords (OTPs) authenticate debits and access approvals. Legitimate banks and support representatives will NEVER ask you to disclose an OTP.',
-    matcher: (text, context) => {
-      // Must not be an advisory like "Never share your OTP"
-      const patterns = [
-        /\b(?:share|send|provide|give|tell|enter)\s+(?:the\s+)?otp\b/i,
+      'One-Time Passwords (OTPs) and passwords authenticate debits and account access. Legitimate banks and support representatives will NEVER ask you to disclose them.',
+    matcher: (text, context) =>
+      matchImperativePatterns(text, context, [
+        /\b(?:share|send|provide|give|tell|enter|forward|disclose|reveal)\s+(?:the\s+|your\s+)?(?:netbanking\s+|account\s+|upi\s+|atm\s+)?(?:otp|one[- ]time\s+password|passcode|password|mpin|cvv)\b/i,
         /\botp\s+(?:you\s+received\s+)?with\s+(?:our\s+)?(?:agent|executive|support|caller|me)\b/i,
         /\bshare\s+the\s+(?:verification\s+)?code\b/i,
         /\bforward\s+(?:the\s+)?(?:otp|code|sms)\b/i,
-      ];
-
-      for (const p of patterns) {
-        const match = text.match(p);
-        if (match && isClauseImperative(match[0], context)) {
-          return match[0];
-        }
-      }
-      return null;
-    },
+      ]),
   },
 
   // 2. CRITICAL: Remote Access / Screen-Sharing Application Request
@@ -60,26 +66,17 @@ export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
       'The message instructs you to install remote-support tools (e.g. AnyDesk, TeamViewer, QuickSupport) or disclose an access code.',
     whyItMatters:
       'Granting remote screen access allows an attacker to control your device, observe live OTPs, and initiate financial transfers without your realization.',
-    matcher: (text, context) => {
-      const patterns = [
-        /\b(?:install|download)\s+(?:this\s+)?remote[- ]support\s+app\b/i,
-        /\bshare\s+(?:the\s+)?access\s+code\b/i,
+    matcher: (text, context) =>
+      matchImperativePatterns(text, context, [
+        /\b(?:install|download)\s+(?:this\s+|the\s+)?remote[- ]support\s+app(?:lication)?\b/i,
+        /\bshare\s+(?:the\s+|your\s+)?access\s+code\b/i,
         /\b(?:anydesk|teamviewer|quicksupport|rustdesk|screen\s+share)\b/i,
-        /\bgive\s+(?:the\s+)?caller\s+control\s+of\s+your\s+phone\b/i,
+        /\bgive\s+(?:the\s+)?caller\s+control(?:\s+of\s+your\s+phone)?\b/i,
         /\bconnect\s+to\s+remote\s+session\b/i,
-      ];
-
-      for (const p of patterns) {
-        const match = text.match(p);
-        if (match && isClauseImperative(match[0], context)) {
-          return match[0];
-        }
-      }
-      return null;
-    },
+      ]),
   },
 
-  // 3. CRITICAL: UPI PIN Trap to Receive Money
+  // 3. CRITICAL: UPI PIN / QR / Collect Approval Trap to Receive Money
   {
     id: 'req-upi-pin-receive',
     category: 'UPI_PIN_OR_COLLECT_TRAP',
@@ -87,28 +84,41 @@ export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
     severity: 'CRITICAL',
     scoreContribution: 40,
     explanation:
-      'The message asks you to enter your UPI PIN or approve a payment request in order to "receive" funds.',
+      'The message asks you to enter your UPI PIN, scan a QR code, or approve a payment request in order to "receive" funds.',
     whyItMatters:
-      'In India\'s UPI architecture (NPCI), entering your UPI PIN always DEBITS money from your account. You NEVER need to enter a UPI PIN or accept a collect request to receive money.',
-    matcher: (text, context) => {
-      const patterns = [
+      "In India's UPI architecture (NPCI), entering your UPI PIN always DEBITS money from your account. You NEVER need to enter a UPI PIN or accept a collect request to receive money.",
+    matcher: (text, context) =>
+      matchImperativePatterns(text, context, [
         /\benter\s+(?:your\s+)?upi\s+pin\s+to\s+(?:receive|claim|get)\b/i,
-        /\bscan\s+(?:this\s+)?qr\s+(?:code\s+)?to\s+(?:receive|get|claim)\b/i,
-        /\bapprove\s+(?:the\s+)?(?:collect\s+request|payment)\s+to\s+(?:receive|get)\b/i,
+        /\bscan\s+(?:this\s+|the\s+)?qr\s+(?:code\s+)?to\s+(?:receive|get|claim)\b/i,
+        /\bapprove\s+(?:the\s+)?(?:collect\s+request|payment)\s+to\s+(?:receive|get|claim)\b/i,
         /\benter\s+pin\s+for\s+refund\b/i,
-      ];
+      ]),
+  },
 
-      for (const p of patterns) {
-        const match = text.match(p);
-        if (match && isClauseImperative(match[0], context)) {
-          return match[0];
-        }
+  // 4. HIGH: Fake Refund Claim Coupled With Action Demand
+  {
+    id: 'ind-fake-refund-claim',
+    category: 'FAKE_REFUND_CLAIM',
+    name: 'Refund Claim Coupled With Action Demand',
+    severity: 'HIGH',
+    scoreContribution: 22,
+    explanation:
+      'The message promises a refund while asking you to click a link, pay a fee, or approve a payment.',
+    whyItMatters:
+      'Genuine merchant and bank refunds are credited automatically to your original payment method—they never require approving a payment or clicking unverified links.',
+    matcher: (text, context) => {
+      if (context.isEntirelyInformational) return null;
+      const refundClaim = text.match(/\b(?:refund\s+is\s+ready|claim\s+your\s+refund|release\s+your\s+refund|pending\s+refund)\b/i);
+      const actionDemand = text.match(/\b(?:pay|approve|click|tap|enter\s+(?:your\s+)?upi\s+pin|scan\s+qr)\b/i);
+      if (refundClaim && actionDemand && isClauseImperative(actionDemand[0], context)) {
+        return refundClaim[0];
       }
       return null;
     },
   },
 
-  // 4. HIGH: Advance Fee / Processing Charge Request
+  // 5. HIGH: Advance Fee / Processing Charge Request
   {
     id: 'req-advance-fee',
     category: 'ADVANCE_FEE_OR_FAKE_PRIZE',
@@ -119,24 +129,24 @@ export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
       'The message demands an upfront payment or processing charge to release a larger payment, refund, loan, or prize.',
     whyItMatters:
       'Advance-fee fraud relies on promising a lucrative payout once a small administrative or clearance fee is paid. Once paid, the fraudster disappears.',
-    matcher: (text, context) => {
-      const patterns = [
-        /\bpay\s+(?:a\s+)?(?:processing\s+fee|processing\s+charge|refundable\s+deposit|clearance\s+fee|service\s+charge)\s+of\s+[₹$]?\s*[\d,]+/i,
-        /\bpay\s+[₹$]?\s*[\d,]+\s+(?:as\s+(?:a\s+)?)?(?:processing\s+charge|processing\s+fee|charge|fee|deposit)\s+to\s+(?:claim|receive|get|unlock)/i,
-        /\bpay\s+[₹$]?\s*[\d,]+\s+to\s+(?:release|unlock|receive)\s+your\s+(?:refund|prize|money)/i,
-      ];
-
-      for (const p of patterns) {
-        const match = text.match(p);
-        if (match && isClauseImperative(match[0], context)) {
-          return match[0];
-        }
-      }
-      return null;
-    },
+    matcher: (text, context) =>
+      matchImperativePatterns(text, context, [
+        new RegExp(
+          `\\bpay\\s+(?:a\\s+|an\\s+)?(?:processing\\s+fee|processing\\s+charge|refundable\\s+deposit|clearance\\s+fee|service\\s+charge|registration\\s+fee)\\s+of\\s+${CURRENCY_AMOUNT}`,
+          'i'
+        ),
+        new RegExp(
+          `\\bpay\\s+${CURRENCY_AMOUNT}\\s+(?:as\\s+(?:a\\s+)?)?(?:processing\\s+charge|processing\\s+fee|charge|fee|deposit)\\s+to\\s+(?:claim|receive|get|unlock|release)`,
+          'i'
+        ),
+        new RegExp(
+          `\\bpay\\s+${CURRENCY_AMOUNT}\\s+to\\s+(?:release|unlock|receive|claim)\\s+(?:your\\s+)?(?:refund|prize|money|reward|loan)`,
+          'i'
+        ),
+      ]),
   },
 
-  // 5. HIGH: Lottery or Unsolicited Prize Claim
+  // 6. HIGH: Lottery or Unsolicited Prize Claim
   {
     id: 'ind-fake-prize',
     category: 'ADVANCE_FEE_OR_FAKE_PRIZE',
@@ -147,24 +157,15 @@ export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
       'The message claims you have won a substantial sum of money or lottery prize without any prior contest participation.',
     whyItMatters:
       'Legitimate organizations and government lotteries do not inform winners via random SMS or WhatsApp messages requiring immediate action.',
-    matcher: (text) => {
-      const patterns = [
-        /\bcongratulations!?\s+you\s+have\s+won\s+[₹$]?\s*[\d,]+/i,
-        /\byou\s+have\s+won\s+(?:the\s+)?(?:lottery|lucky\s+draw|cash\s+prize)\b/i,
-        /\byou\s+are\s+selected\s+for\s+(?:a\s+)?cash\s+reward\b/i,
-      ];
-
-      for (const p of patterns) {
-        const match = text.match(p);
-        if (match) {
-          return match[0];
-        }
-      }
-      return null;
-    },
+    matcher: (text, context) =>
+      matchImperativePatterns(text, context, [
+        new RegExp(`\\bcongratulations!?\\s+you\\s+have\\s+won\\s+${CURRENCY_AMOUNT}`, 'i'),
+        /\byou\s+have\s+won\s+(?:the\s+|a\s+)?(?:lottery|lucky\s+draw|cash\s+prize|jackpot)\b/i,
+        /\byou\s+(?:are|have\s+been)\s+selected\s+for\s+(?:a\s+)?cash\s+(?:reward|prize)\b/i,
+      ]),
   },
 
-  // 6. HIGH: Account Suspension / Utility Disconnection Threat
+  // 7. HIGH: Account Suspension / Utility Disconnection Threat
   {
     id: 'ind-suspension-threat',
     category: 'ACCOUNT_SUSPENSION_OR_THREAT',
@@ -175,26 +176,17 @@ export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
       'The message creates fear by threatening imminent account suspension, KYC termination, or service stoppage.',
     whyItMatters:
       'Urgent threats induce psychological panic, prompting victims to act impulsively before independently verifying the claim with their bank or utility provider.',
-    matcher: (text, context) => {
-      const patterns = [
-        /\baccount\s+will\s+be\s+(?:blocked|suspended|deactivated|closed|frozen)\b/i,
-        /\belectricity\s+will\s+be\s+(?:disconnected|cut\s+off)\s+(?:tonight|today|immediately)\b/i,
-        /\bkyc\s+(?:is\s+)?expired\b/i,
-        /\bpan\s+card\s+not\s+updated\b/i,
-        /\bsim\s+will\s+be\s+deactivated\b/i,
-      ];
-
-      for (const p of patterns) {
-        const match = text.match(p);
-        if (match && isClauseImperative(match[0], context)) {
-          return match[0];
-        }
-      }
-      return null;
-    },
+    matcher: (text, context) =>
+      matchImperativePatterns(text, context, [
+        /\b(?:bank\s+)?account\s+will\s+be\s+(?:blocked|suspended|deactivated|closed|frozen)\b/i,
+        /\belectricity\s+(?:connection\s+)?will\s+be\s+(?:disconnected|cut\s+off)\b/i,
+        /\bkyc\s+(?:is\s+|has\s+)?expired\b/i,
+        /\bpan\s+card\s+(?:is\s+)?not\s+updated\b/i,
+        /\bsim\s+(?:card\s+)?will\s+be\s+(?:blocked|deactivated|suspended)\b/i,
+      ]),
   },
 
-  // 7. HIGH: Pressure to Avoid Independent Verification
+  // 8. HIGH: Pressure to Avoid Independent Verification
   {
     id: 'ind-avoid-verification',
     category: 'AVOID_VERIFICATION',
@@ -205,28 +197,42 @@ export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
       'The sender explicitly instructs you not to call, not to contact the branch, or to keep the transaction secret.',
     whyItMatters:
       'This tactic isolates the victim from colleagues, bank representatives, or family members who would instantly expose the deception.',
-    matcher: (text) => {
+    matcher: (text, context) => {
+      if (context.isUserNarrative) return null;
       const patterns = [
         /\bdo\s+not\s+call\s+me\b/i,
         /\bdon'?t\s+call\s+me\b/i,
-        /\bdo\s+not\s+(?:contact|visit)\s+(?:the\s+)?branch\b/i,
-        /\bkeep\s+this\s+strictly\s+confidential\b/i,
+        /\bdo\s+not\s+(?:contact|visit|call)\s+(?:the\s+)?(?:branch|bank|anyone)\b/i,
+        /\bkeep\s+this\s+(?:strictly\s+)?(?:confidential|secret)\b/i,
         /\bdo\s+not\s+discuss\s+with\s+anyone\b/i,
-        /\breply\s+only\s+(?:on|via)\s+(?:whatsapp|this\s+number)\b/i,
       ];
-
       for (const p of patterns) {
         const match = text.match(p);
-        // Note: here "do not call" is the exact coercion phrase from the scammer!
-        if (match) {
-          return match[0];
-        }
+        if (match) return match[0];
       }
       return null;
     },
   },
 
-  // 8. MEDIUM: High Urgency & Time Pressure
+  // 9. MEDIUM: Request to Move Conversation to Unfamiliar Channels
+  {
+    id: 'ind-channel-switch',
+    category: 'CHANNEL_SWITCH',
+    name: 'Request to Switch to Unverified Personal Channel',
+    severity: 'MEDIUM',
+    scoreContribution: 14,
+    explanation:
+      'The message urges you to reply only on WhatsApp, Telegram, or a personal mobile number outside official support channels.',
+    whyItMatters:
+      'Fraudsters push conversations onto private messaging apps or personal numbers to evade official bank/platform monitoring and dispute protections.',
+    matcher: (text, context) =>
+      matchImperativePatterns(text, context, [
+        /\breply\s+only\s+(?:on|via)\s+(?:whatsapp|telegram|this\s+number)\b/i,
+        /\b(?:message|contact|chat\s+with)\s+(?:me|us)\s+(?:only\s+)?(?:on|via)\s+(?:whatsapp|telegram)\b/i,
+      ]),
+  },
+
+  // 10. MEDIUM: High Urgency & Time Pressure
   {
     id: 'ind-artificial-urgency',
     category: 'URGENCY_OR_PRESSURE',
@@ -237,26 +243,17 @@ export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
       'The message uses aggressive time-sensitive language urging you to act immediately or within minutes.',
     whyItMatters:
       'Creating a false sense of urgency prevents victims from taking a moment to think rationally, pause, or verify.',
-    matcher: (text) => {
-      const patterns = [
+    matcher: (text, context) =>
+      matchImperativePatterns(text, context, [
         /\b(?:within|in)\s+\d+\s+(?:minutes|mins|hours)\b/i,
         /\bimmediately\b/i,
         /\burgently\b/i,
         /\blast\s+chance\b/i,
         /\baction\s+required\s+now\b/i,
-      ];
-
-      for (const p of patterns) {
-        const match = text.match(p);
-        if (match) {
-          return match[0];
-        }
-      }
-      return null;
-    },
+      ]),
   },
 
-  // 9. HIGH: Authority / Manager Impersonation
+  // 11. HIGH: Authority / Executive / Law Enforcement Impersonation
   {
     id: 'ind-authority-impersonation',
     category: 'IMPERSONATION',
@@ -266,55 +263,55 @@ export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
     explanation:
       'The message claims to be sent by a workplace supervisor, executive, or law enforcement official.',
     whyItMatters:
-      'Workplace and executive impersonation (CEO fraud) exploits social hierarchy and deference to authority to force fast compliance.',
-    matcher: (text) => {
-      const patterns = [
+      'Workplace and executive impersonation (CEO fraud) or fake law-enforcement threats exploit social hierarchy and fear to force fast compliance.',
+    matcher: (text, context) =>
+      matchImperativePatterns(text, context, [
         /\bthis\s+is\s+your\s+(?:manager|boss|ceo|director|managing\s+director)\b/i,
         /\bi\s+am\s+your\s+(?:manager|supervisor)\b/i,
-        /\bcalling\s+from\s+(?:the\s+)?(?:cbi|police|customs|cyber\s+crime\s+cell)\b/i,
-      ];
-
-      for (const p of patterns) {
-        const match = text.match(p);
-        if (match) {
-          return match[0];
-        }
-      }
-      return null;
-    },
+        /\bcalling\s+from\s+(?:the\s+)?(?:cbi|police|customs|cyber\s+crime\s+cell|ncb|ed)\b/i,
+      ]),
   },
 
-  // 10. HIGH: Brand Impersonation in Unverified Channel
+  // 12. MEDIUM: Bank, Government, Delivery, Employer, or Support Brand Reference
   {
     id: 'ind-brand-impersonation',
     category: 'IMPERSONATION',
-    name: 'Financial Institution or Utility Brand Reference',
+    name: 'Institution, Delivery, Employer, or Support Claim',
     severity: 'MEDIUM',
-    scoreContribution: 10,
+    scoreContribution: 12,
     explanation:
-      'The message references a major bank, telecom, or public service provider alongside action demands.',
+      'The message claims to represent a bank, government department, delivery courier, employer, or customer-support desk alongside an action request.',
     whyItMatters:
-      'Scammers impersonate trusted institutions like SBI, HDFC, or electricity utilities to make their fraudulent requests seem authentic.',
+      'Scammers impersonate trusted institutions, delivery couriers, or support teams to make fraudulent requests look routine.',
     matcher: (text, context) => {
-      // Don't flag if it's purely a benign receipt ("Your electricity bill payment of ₹850 was successful")
       if (context.isEntirelyInformational) return null;
-
-      const patterns = [
-        /\b(?:sbi|state\s+bank|hdfc|icici|axis\s+bank|punjab\s+national\s+bank|pnb)\b/i,
-        /\b(?:income\s+tax\s+department|electricity\s+board|india\s+post)\b/i,
-      ];
-
-      for (const p of patterns) {
-        const match = text.match(p);
-        if (match) {
-          return match[0];
-        }
-      }
-      return null;
+      return matchImperativePatterns(text, context, [
+        /\b(?:sbi|state\s+bank|hdfc|icici|axis\s+bank|punjab\s+national\s+bank|pnb|rbi|npci)\b/i,
+        /\b(?:income\s+tax\s+department|electricity\s+board|india\s+post|customs\s+department)\b/i,
+        /\b(?:bluedart|dtdc|delhivery|fedex|ekart|courier\s+delivery|parcel\s+held)\b/i,
+        /\b(?:hr\s+department|recruitment\s+team|customer\s+support\s+agent|support\s+agent|kyc\s+department)\b/i,
+      ]);
     },
   },
 
-  // 11. HIGH: Suspicious URL or Phishing Link
+  // 13. HIGH: Unusual Request for Sensitive Personal or Bank Info
+  {
+    id: 'ind-sensitive-personal-info',
+    category: 'SENSITIVE_INFO_REQUEST',
+    name: 'Request for Sensitive Personal or Banking Details',
+    severity: 'HIGH',
+    scoreContribution: 22,
+    explanation:
+      'The message asks you to submit Aadhaar, PAN, card details, bank account numbers, or sensitive personal data.',
+    whyItMatters:
+      'Sharing identity documents or bank/card numbers over SMS or unverified forms enables identity theft and unauthorized financial access.',
+    matcher: (text, context) =>
+      matchImperativePatterns(text, context, [
+        /\b(?:share|send|submit|enter|provide|update|upload)\s+(?:your\s+)?(?:aadhaar|pan|bank\s+account\s+number|account\s+details|debit\s+card|credit\s+card|card\s+number|date\s+of\s+birth)\b/i,
+      ]),
+  },
+
+  // 14. HIGH: Suspicious URL or Phishing Link
   {
     id: 'ind-suspicious-url',
     category: 'SUSPICIOUS_LINK_OR_SHORTENER',
@@ -322,12 +319,13 @@ export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
     severity: 'HIGH',
     scoreContribution: 20,
     explanation:
-      'The message contains a shortened URL, an IP address, or a domain mimicking financial institutions.',
+      'The message contains a shortened URL, an IP address, IDN lookalike, or a domain mimicking financial institutions.',
     whyItMatters:
-      'Phishing websites replicate login screens, KYC update portals, and payment gateways to siphon credentials and credentials.',
-    matcher: (_text, _context, urls) => {
+      'Phishing websites replicate login screens, KYC update portals, and payment gateways to siphon credentials and financial details.',
+    matcher: (_text, context, urls) => {
+      if (context.isUserNarrative) return null;
       for (const u of urls) {
-        if (u.isShortener || u.isIpAddress || u.isSuspiciousPattern) {
+        if (u.isShortener || u.isIpAddress || u.isIdn || u.isSuspiciousPattern) {
           return `${u.raw} (${u.note || 'Suspicious structure'})`;
         }
         if (u.isFictionalDemo) {
@@ -338,7 +336,7 @@ export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
     },
   },
 
-  // 12. HIGH: Request to Install APK or Unverified App
+  // 15. HIGH: Request to Install APK or Unverified App
   {
     id: 'ind-apk-download',
     category: 'REMOTE_ACCESS_OR_MALWARE',
@@ -349,21 +347,12 @@ export const SCAM_INDICATOR_RULES: IndicatorRule[] = [
       'The message urges you to download or sideload an Android APK package or third-party executable.',
     whyItMatters:
       'Malicious APKs forwarded via WhatsApp or SMS routinely request SMS permissions to intercept incoming banking OTPs automatically.',
-    matcher: (text) => {
-      const patterns = [
-        /\b(?:download|install)\s+(?:the\s+)?(?:apk|\.apk)\b/i,
-        /\bdownload\s+(?:the\s+)?app\s+from\s+link\b/i,
+    matcher: (text, context) =>
+      matchImperativePatterns(text, context, [
+        /\b(?:download|install)\s+(?:the\s+|this\s+)?(?:apk|\.apk)\b/i,
+        /\bdownload\s+(?:the\s+)?app\s+from\s+(?:this\s+)?link\b/i,
         /\binstall\s+(?:the\s+)?update\s+app\b/i,
-      ];
-
-      for (const p of patterns) {
-        const match = text.match(p);
-        if (match) {
-          return match[0];
-        }
-      }
-      return null;
-    },
+      ]),
   },
 ];
 

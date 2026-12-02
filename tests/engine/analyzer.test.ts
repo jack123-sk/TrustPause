@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { analyzeMessage } from '../../src/engine/analyzer';
+import { calculateRiskScore } from '../../src/engine/riskScoring';
+import { UserIntent } from '../../src/types';
 
 describe('TrustPause Core Detection Engine', () => {
   // 1. Refund Payment Mismatch
@@ -188,5 +190,123 @@ describe('TrustPause Core Detection Engine', () => {
 
     expect(result.intentMismatchStatus).toBe('UNSPECIFIED_INTENT');
     expect(result.overallRisk).toBe('LOW');
+  });
+
+  // 20. Password Disclosure Request
+  it('flags password disclosure requests as CRITICAL warning', () => {
+    const text = 'Please share your netbanking password to confirm your account.';
+    const result = analyzeMessage(text, 'VERIFY_INFORMATION');
+
+    expect(result.overallRisk).toBe('CRITICAL');
+    expect(result.detectedActions.some((a) => a.type === 'REVEAL_PASSWORD')).toBe(true);
+    expect(result.detectedIndicators.some((i) => i.id === 'req-share-otp')).toBe(true);
+  });
+
+  // 21. QR Code Scan to Receive Money (NPCI rule)
+  it('flags scanning a QR code to receive money as CRITICAL contradiction', () => {
+    const text = 'Scan this QR code to receive Rs. 1,500 refund in your account.';
+    const result = analyzeMessage(text, 'RECEIVE_MONEY');
+
+    expect(result.overallRisk).toBe('CRITICAL');
+    expect(result.intentMismatchStatus).toBe('CONTRADICTION');
+    expect(result.detectedActions.some((a) => a.type === 'SCAN_QR')).toBe(true);
+  });
+
+  // 22. Remote Support Application under SHARE_ACCESS intent
+  it('explains remote-access danger even when user intends SHARE_ACCESS', () => {
+    const text = 'Install this remote-support application and give the caller control of your phone.';
+    const result = analyzeMessage(text, 'SHARE_ACCESS');
+
+    expect(result.overallRisk).toBe('CRITICAL');
+    expect(result.intentMismatchStatus).toBe('CRITICAL_RISK_ACTION');
+    expect(result.detectedActions.some((a) => a.type === 'GRANT_REMOTE_ACCESS')).toBe(true);
+    expect(result.whyItMatters.toLowerCase()).toContain('remote');
+  });
+
+  // 23. Benign Message With Sensitive Keywords
+  it('does not escalate benign notifications containing words like bank, refund, or OTP', () => {
+    const text = 'Your bank refund of ₹500 was credited. Never share your OTP with anyone.';
+    const result = analyzeMessage(text, 'RECEIVE_MONEY');
+
+    expect(result.overallRisk).toBe('LOW');
+    expect(result.detectedIndicators.length).toBe(0);
+    expect(result.negatedAdvisoriesDetected.length).toBeGreaterThan(0);
+  });
+
+  // 24. Hypothetical or Warning Instructions
+  it('does not treat hypothetical security warnings as imperative demands', () => {
+    const text = 'Beware of messages asking you to share your OTP. If someone tells you to install AnyDesk, ignore it.';
+    const result = analyzeMessage(text, 'VERIFY_INFORMATION');
+
+    expect(result.overallRisk).toBe('LOW');
+    expect(result.detectedActions.some((a) => a.type === 'SHARE_OTP')).toBe(false);
+    expect(result.detectedIndicators.some((i) => i.id === 'req-share-otp')).toBe(false);
+    expect(result.detectedIndicators.some((i) => i.id === 'req-remote-access')).toBe(false);
+  });
+
+  // 25. APK Sideloading & Channel Switch & Sensitive Info
+  it('detects APK sideloading, channel switch, and sensitive info requests', () => {
+    const text = 'Download the .apk file and share your Aadhaar and message me on WhatsApp immediately.';
+    const result = analyzeMessage(text, 'VERIFY_INFORMATION');
+
+    expect(['HIGH', 'CRITICAL']).toContain(result.overallRisk);
+    expect(result.detectedIndicators.some((i) => i.id === 'ind-apk-download')).toBe(true);
+    expect(result.detectedIndicators.some((i) => i.id === 'ind-channel-switch')).toBe(true);
+    expect(result.detectedIndicators.some((i) => i.id === 'ind-sensitive-personal-info')).toBe(true);
+  });
+
+  // 26. IDN Punycode & Userinfo @ URL Patterns
+  it('detects IDN punycode and @ userinfo obfuscation in URLs locally', () => {
+    const text = 'Verify account at https://sbi.co.in@xn--b1aew.example-login.com/update';
+    const result = analyzeMessage(text, 'VERIFY_INFORMATION');
+
+    expect(result.extractedUrls.length).toBe(1);
+    expect(result.extractedUrls[0].isIdn).toBe(true);
+    expect(result.extractedUrls[0].isSuspiciousPattern).toBe(true);
+  });
+
+  // 27. Invalid / Unknown User Intent Fallback
+  it('handles unexpected runtime intent values safely without crashing', () => {
+    const text = 'Your ₹2,000 refund is ready. Pay ₹199 to release your refund.';
+    const result = analyzeMessage(text, 'INVALID_INTENT' as UserIntent);
+
+    expect(result.overallRisk).toBe('HIGH');
+    expect(result.detectedIndicators.some((i) => i.id === 'req-advance-fee')).toBe(true);
+  });
+
+  // 28. Risk Score Thresholds & Critical Override Boundaries
+  it('enforces risk score thresholds, critical override, and 0-100 bounds', () => {
+    const low = calculateRiskScore([], 'CONSISTENT_INFORMATIONAL', true);
+    expect(low.overallRisk).toBe('LOW');
+    expect(low.numericalScore).toBe(0);
+
+    const caution = calculateRiskScore([], 'MATCH_VERIFY_NEEDED', false);
+    expect(caution.overallRisk).toBe('CAUTION');
+    expect(caution.numericalScore).toBe(15);
+
+    const high = calculateRiskScore([], 'CONTRADICTION', false);
+    expect(high.overallRisk).toBe('HIGH');
+    expect(high.numericalScore).toBeGreaterThanOrEqual(50);
+
+    const criticalOverride = calculateRiskScore(
+      [
+        {
+          id: 'req-share-otp',
+          category: 'OTP_OR_CREDENTIAL_THEFT',
+          name: 'OTP Request',
+          severity: 'CRITICAL',
+          scoreContribution: 40,
+          matchedSnippet: 'share otp',
+          explanation: 'OTP requested',
+          whyItMatters: 'OTPs authorize debits',
+        },
+      ],
+      'UNSPECIFIED_INTENT',
+      false
+    );
+    expect(criticalOverride.overallRisk).toBe('CRITICAL');
+    expect(criticalOverride.criticalOverrideTriggered).toBe(true);
+    expect(criticalOverride.numericalScore).toBeGreaterThanOrEqual(85);
+    expect(criticalOverride.heuristicNote.toLowerCase()).toContain('not a statistical probability');
   });
 });

@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { AnalysisResult } from '../types';
 import { redactSecrets } from '../engine/privacyScanner';
-import { X, Copy, Check, Printer } from 'lucide-react';
+import { Copy, Check, Printer } from 'lucide-react';
+import { ModalDialog } from './ModalDialog';
 
 interface ExportReportModalProps {
   isOpen: boolean;
@@ -16,13 +17,12 @@ export const ExportReportModal: React.FC<ExportReportModalProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
 
-  if (!isOpen) return null;
-
   const generateMarkdownReport = (): string => {
     const timestamp = new Date().toISOString();
-    return `# TrustPause Security Analysis Audit Report
+    return `# TrustPause Security Analysis Report
 Generated: ${timestamp}
 Risk Level: ${result.overallRisk} (Heuristic Score: ${result.riskScore}/100)
+Confidence: ${result.confidenceAssessment}
 
 ## 1. Intention & Action Comparison
 - Stated User Goal: ${result.selectedIntent}
@@ -33,7 +33,9 @@ Risk Level: ${result.overallRisk} (Heuristic Score: ${result.riskScore}/100)
 ## 2. Detected Actions Requested by Message
 ${
   result.detectedActions.length > 0
-    ? result.detectedActions.map((a) => `- ${a.label} (${a.explanation})`).join('\n')
+    ? result.detectedActions
+        .map((a) => `- ${a.label}: "${redactSecrets(a.matchedSnippet)}" (${a.explanation})`)
+        .join('\n')
     : '- No specific imperative actions requested'
 }
 
@@ -55,7 +57,7 @@ ${
     ? result.extractedUrls
         .map(
           (u) =>
-            `- ${u.raw} [${u.hostname}] (Shortener: ${u.isShortener}, Suspicious: ${u.isSuspiciousPattern})`
+            `- ${u.raw} [${u.hostname}, ${u.protocol}] (Shortener: ${u.isShortener}, Suspicious Pattern: ${u.isSuspiciousPattern})`
         )
         .join('\n')
     : '- No external URLs detected'
@@ -64,18 +66,25 @@ ${
 ## 5. Recommended Next Steps
 ${result.recommendedNextSteps.map((s, idx) => `${idx + 1}. ${s}`).join('\n')}
 
----
-${result.disclaimer}
-Privacy Notice: Sensitive numeric secrets (OTPs, PINs, card numbers) are automatically redacted. All evaluation was performed client-side in the browser.
+## 6. Limitations & Privacy Notice
+- ${result.heuristicNote}
+- ${result.disclaimer}
+- Full raw message text is intentionally omitted from this exported report, and detected secrets are redacted.
 `;
   };
 
   const reportText = generateMarkdownReport();
 
-  const handleCopy = () => {
-    navigator.clipboard.writeText(reportText);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const handleCopy = async () => {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(reportText);
+      }
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
   };
 
   const handlePrint = () => {
@@ -83,65 +92,51 @@ Privacy Notice: Sensitive numeric secrets (OTPs, PINs, card numbers) are automat
   };
 
   return (
-    <div
-      className="modal-overlay"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="export-report-title"
-      onClick={onClose}
+    <ModalDialog
+      isOpen={isOpen}
+      onClose={onClose}
+      titleId="export-report-title"
+      title={<span>Security Analysis Audit Report</span>}
     >
-      <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <h2 id="export-report-title">Security Analysis Audit Report</h2>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+          This report summarizes your intention comparison, detected indicators, recommendations, and
+          limitations without including the full pasted message or unredacted secrets.
+        </p>
+
+        <label htmlFor="export-report-preview" className="sr-only">
+          Exported Markdown Security Report
+        </label>
+        <textarea
+          id="export-report-preview"
+          readOnly
+          className="message-textarea"
+          rows={10}
+          value={reportText}
+          style={{
+            fontFamily: 'var(--font-mono)',
+            fontSize: '0.78rem',
+            backgroundColor: 'var(--bg-primary)',
+          }}
+        />
+
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           <button
             type="button"
-            className="modal-close-btn"
-            onClick={onClose}
-            aria-label="Close dialog"
+            className="btn-primary"
+            onClick={handleCopy}
+            style={{ flex: 1 }}
           >
-            <X size={20} />
+            {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
+            <span>{copied ? 'Copied to Clipboard!' : 'Copy Markdown Report'}</span>
+          </button>
+
+          <button type="button" className="btn-secondary" onClick={handlePrint}>
+            <Printer size={16} aria-hidden="true" />
+            <span>Print</span>
           </button>
         </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
-            This audit report contains your intention comparison, indicator breakdown, and recommended next steps. All sensitive codes have been redacted for privacy.
-          </p>
-
-          <textarea
-            readOnly
-            className="message-textarea"
-            rows={10}
-            value={reportText}
-            style={{
-              fontFamily: 'var(--font-mono)',
-              fontSize: '0.78rem',
-              backgroundColor: 'var(--bg-primary)',
-            }}
-          />
-
-          <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className="btn-primary"
-              onClick={handleCopy}
-              style={{ flex: 1 }}
-            >
-              {copied ? <Check size={16} /> : <Copy size={16} />}
-              <span>{copied ? 'Copied to Clipboard!' : 'Copy Markdown Report'}</span>
-            </button>
-
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={handlePrint}
-            >
-              <Printer size={16} />
-              <span>Print</span>
-            </button>
-          </div>
-        </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 };

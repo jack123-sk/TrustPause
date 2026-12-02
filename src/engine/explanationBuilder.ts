@@ -8,6 +8,7 @@ import {
   IntentMismatchStatus,
   ScamIndicator,
   UserIntent,
+  DetectedAction,
 } from '../types';
 
 export interface ExplanationGuidance {
@@ -21,59 +22,129 @@ export function buildExplanationAndSteps(
   _mismatchStatus: IntentMismatchStatus,
   indicators: ScamIndicator[],
   selectedIntent: UserIntent,
-  isInformational: boolean
+  isInformational: boolean,
+  detectedActions: DetectedAction[] = []
 ): ExplanationGuidance {
   const steps: string[] = [];
+  const actionTypes = new Set(detectedActions.map((a) => a.type));
 
-  // Tailored steps based on detected threats and mismatches
-  const hasOtpDemand = indicators.some((i) => i.category === 'OTP_OR_CREDENTIAL_THEFT');
-  const hasRemoteAccess = indicators.some((i) => i.category === 'REMOTE_ACCESS_OR_MALWARE');
-  const hasUpiPinTrap = indicators.some((i) => i.category === 'UPI_PIN_OR_COLLECT_TRAP');
+  const hasOtpDemand =
+    indicators.some((i) => i.category === 'OTP_OR_CREDENTIAL_THEFT') ||
+    actionTypes.has('SHARE_OTP') ||
+    actionTypes.has('REVEAL_PASSWORD');
+  const hasRemoteAccess =
+    indicators.some((i) => i.id === 'req-remote-access') ||
+    actionTypes.has('GRANT_REMOTE_ACCESS');
+  const hasApkInstall =
+    indicators.some((i) => i.id === 'ind-apk-download') || actionTypes.has('INSTALL_APP');
+  const hasUpiPinTrap =
+    indicators.some((i) => i.category === 'UPI_PIN_OR_COLLECT_TRAP') ||
+    actionTypes.has('SCAN_QR') ||
+    (selectedIntent === 'RECEIVE_MONEY' && actionTypes.has('ENTER_UPI_PIN'));
   const hasSuspensionThreat = indicators.some((i) => i.category === 'ACCOUNT_SUSPENSION_OR_THREAT');
-  const hasAdvanceFee = indicators.some((i) => i.category === 'ADVANCE_FEE_OR_FAKE_PRIZE');
+  const hasAdvanceFee =
+    indicators.some((i) => i.category === 'ADVANCE_FEE_OR_FAKE_PRIZE') ||
+    indicators.some((i) => i.category === 'FAKE_REFUND_CLAIM');
   const hasAvoidVerification = indicators.some((i) => i.category === 'AVOID_VERIFICATION');
-  const hasLinks = indicators.some((i) => i.category === 'SUSPICIOUS_LINK_OR_SHORTENER');
+  const hasChannelSwitch = indicators.some((i) => i.category === 'CHANNEL_SWITCH');
+  const hasSensitiveInfo =
+    indicators.some((i) => i.category === 'SENSITIVE_INFO_REQUEST') ||
+    actionTypes.has('ENTER_BANK_DETAILS') ||
+    actionTypes.has('SHARE_PERSONAL_INFO');
+  const hasLinks =
+    indicators.some((i) => i.category === 'SUSPICIOUS_LINK_OR_SHORTENER') ||
+    actionTypes.has('CLICK_LINK');
 
   if (hasOtpDemand) {
-    steps.push('NEVER share your OTP, security PIN, or password with anyone, even someone claiming to be bank staff.');
-    steps.push('If you already shared an OTP, immediately call your bank’s official 24x7 emergency helpline to freeze your account/cards.');
+    steps.push(
+      'NEVER share your OTP, security PIN, password, or CVV with anyone, even someone claiming to be bank or support staff.'
+    );
+    steps.push(
+      'If you already shared an OTP or password, immediately call your bank’s official 24x7 emergency helpline to freeze your account and change your credentials.'
+    );
   }
 
   if (hasRemoteAccess) {
-    steps.push('Do NOT install any screen-sharing applications (AnyDesk, TeamViewer, QuickSupport) requested by a caller or message.');
-    steps.push('If already installed, immediately disconnect your phone from Wi-Fi/mobile data and uninstall the application.');
+    steps.push(
+      'Do NOT install any screen-sharing applications (AnyDesk, TeamViewer, QuickSupport) or share access codes with an unverified caller.'
+    );
+    steps.push(
+      'If already installed, immediately disconnect your phone from Wi-Fi/mobile data and uninstall the application.'
+    );
+  }
+
+  if (hasApkInstall) {
+    steps.push(
+      'Do NOT download or install APK files sent over WhatsApp, SMS, or unfamiliar links. Only install apps from official app stores.'
+    );
   }
 
   if (hasUpiPinTrap) {
-    steps.push('Remember NPCI Rule: You NEVER need to enter your UPI PIN or scan a QR code to RECEIVE money.');
-    steps.push('Decline any unexpected "Collect Requests" received on your Google Pay, PhonePe, or Paytm apps.');
+    steps.push(
+      'Remember the NPCI rule: You NEVER need to enter your UPI PIN or scan a QR code to RECEIVE money.'
+    );
+    steps.push(
+      'Decline any unexpected "Collect Requests" inside your Google Pay, PhonePe, or Paytm apps.'
+    );
   }
 
   if (hasAdvanceFee) {
-    steps.push('Do not transfer processing fees or taxes to unlock refunds, prizes, or job offers. Real refunds credit automatically.');
+    steps.push(
+      'Do not transfer processing fees or deposits to unlock refunds, prizes, or job offers. Real refunds credit automatically.'
+    );
   }
 
   if (hasAvoidVerification) {
-    steps.push('Verify the request by placing a phone call to the known, saved phone number of your manager or colleague directly.');
+    steps.push(
+      'Verify the request independently by calling the known, saved phone number of your manager, colleague, or bank—not a number in the message.'
+    );
+  }
+
+  if (hasChannelSwitch) {
+    steps.push(
+      'Be cautious of requests to move conversations to personal WhatsApp or Telegram accounts; use official in-app support instead.'
+    );
+  }
+
+  if (hasSensitiveInfo) {
+    steps.push(
+      'Do not submit Aadhaar, PAN, bank account numbers, or debit/credit card details through links or chat messages.'
+    );
   }
 
   if (hasSuspensionThreat || hasLinks) {
-    steps.push('Do not tap links sent via SMS or WhatsApp claiming your bank account or electricity will be blocked.');
-    steps.push('Log into your official banking app or electricity utility portal independently by typing the official address.');
+    steps.push(
+      'Do not tap links sent via SMS or WhatsApp claiming your bank account, SIM, or electricity will be blocked.'
+    );
+    steps.push(
+      'Log into your official banking app or service portal independently by opening the app directly or typing its verified official address.'
+    );
   }
 
   // General fallback steps depending on overall risk
   if (riskLevel === 'LOW' && isInformational) {
-    steps.push('Review this notification against your official bank passbook or statement to ensure you recognize the transaction.');
-    steps.push('No action is needed if you recognize the transaction. Never reply to unsolicited confirmation messages requesting verification.');
+    steps.push(
+      'Review this notification against your official bank passbook or statement to ensure you recognize the transaction.'
+    );
+    steps.push(
+      'No action is needed if you recognize the transaction. Never reply to unsolicited confirmation messages requesting verification.'
+    );
   } else if (steps.length === 0) {
     if (selectedIntent === 'SEND_MONEY') {
-      steps.push('Independently verify the recipient name, UPI ID, or account number through a trusted voice call before sending funds.');
-      steps.push('Send a nominal amount (e.g., ₹1) first if dealing with a new or unfamiliar merchant to verify credentials.');
+      steps.push(
+        'Independently verify the recipient name, UPI ID, or account number through a trusted voice call before sending funds.'
+      );
+      steps.push(
+        'Pause and confirm the exact amount and recipient inside your payment app before entering your UPI PIN.'
+      );
     } else {
-      steps.push('Pause and do not click any links or reply to the sender.');
-      steps.push('Contact the customer service number printed on the back of your official debit/credit card or utility bill.');
-      steps.push('Report suspicious SMS messages in India to the National Cyber Crime Reporting Portal (cybercrime.gov.in) or call 1930.');
+      steps.push('Pause and do not click any links, download attachments, or reply to the sender.');
+      steps.push(
+        'Contact the official customer service number printed on the back of your card, utility bill, or official app.'
+      );
+      steps.push(
+        'In India, report suspected cyber fraud immediately at cybercrime.gov.in or by dialing 1930.'
+      );
     }
   }
 
@@ -93,7 +164,7 @@ export function buildExplanationAndSteps(
   }
 
   const disclaimer =
-    'Disclaimer: TrustPause provides heuristic, privacy-preserving analysis to assist your decision-making. It does not replace independent verification and cannot guarantee that any message is 100% genuine or malicious.';
+    'Disclaimer: TrustPause provides heuristic, privacy-preserving analysis to assist your decision-making. It cannot verify sender identity, cannot guarantee that any message is safe, and does not replace independent checks.';
 
   return {
     primarySummary,

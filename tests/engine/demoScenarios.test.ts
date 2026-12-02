@@ -26,6 +26,7 @@ describe('TrustPause Predefined Demo Scenarios', () => {
         expect(result.isPureInformational).toBe(true);
         expect(result.detectedIndicators.length).toBe(0);
       } else if (demo.id === 'demo-urgent-transfer') {
+        expect(result.intentMismatchStatus).toBe('MATCH_WITH_PRESSURE');
         expect(result.detectedIndicators.some((i) => i.id === 'ind-authority-impersonation')).toBe(true);
         expect(result.detectedIndicators.some((i) => i.id === 'ind-avoid-verification')).toBe(true);
       } else if (demo.id === 'demo-suspicious-link') {

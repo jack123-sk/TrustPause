@@ -10,6 +10,7 @@ import { HowItWorksModal } from './components/HowItWorksModal';
 import { ThreatReferenceModal } from './components/ThreatReferenceModal';
 import { PrivacyManifestoModal } from './components/PrivacyManifestoModal';
 import { ExportReportModal } from './components/ExportReportModal';
+import { InfoSections } from './components/InfoSections';
 import { ShieldCheck, ShieldAlert } from 'lucide-react';
 
 export const App: React.FC = () => {
@@ -157,6 +158,8 @@ export const App: React.FC = () => {
             )}
           </div>
         </div>
+
+        <InfoSections />
       </main>
 
       {/* Footer */}

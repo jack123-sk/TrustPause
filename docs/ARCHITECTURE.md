@@ -37,8 +37,8 @@ $$\text{Risk} = f(\text{Declared Goal}, \text{Demanded Action}, \text{Coercive C
 ┌───────────────────────┐       ┌───────────────────────┐       ┌───────────────────────┐
 │ Linguistic Context    │       │ Privacy & Secret      │       │ Local URL & Domain    │
 │ Parser                │       │ Redaction Scanner     │       │ Analyzer              │
-│ - Negation detection  │       │ - OTP detection       │       │ - Shortener detection │
-│ - Advisory recognition│       │ - Card masking        │       │ - IP host parsing     │
+│ - Negation & advisory │       │ - OTP/password masking│       │ - Shorteners & IDNs   │
+│ - Hypotheticals       │       │ - Card masking        │       │ - IP host & @ checks  │
 │ - Reported speech     │       │ - Ephemeral memory    │       │ - Phishing keywords   │
 └───────────┬───────────┘       └───────────┬───────────┘       └───────────┬───────────┘
             │                               │                               │
@@ -55,7 +55,7 @@ $$\text{Risk} = f(\text{Declared Goal}, \text{Demanded Action}, \text{Coercive C
                                             ▼
                     ┌───────────────────────────────────────────────┐
                     │          Scam Indicator Engine                │
-                    │  - 12 Modular Fraud Vector Checkers           │
+                    │  - 15 Modular Fraud Vector Checkers           │
                     │  - Urgency, Suspension, Impersonation         │
                     │  - Remote Access (AnyDesk/TeamViewer)         │
                     └───────────────────────┬───────────────────────┘

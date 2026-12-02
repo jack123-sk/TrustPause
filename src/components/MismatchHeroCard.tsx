@@ -1,6 +1,7 @@
 import React from 'react';
 import { AnalysisResult } from '../types';
 import { USER_INTENT_OPTIONS } from '../data/demoScenarios';
+import { redactSecrets } from '../engine/privacyScanner';
 import { AlertTriangle, CheckCircle, Info, ShieldAlert } from 'lucide-react';
 
 interface MismatchHeroCardProps {
@@ -22,6 +23,13 @@ export const MismatchHeroCard: React.FC<MismatchHeroCardProps> = ({ result }) =>
     result.intentMismatchStatus === 'CONTRADICTION' ||
     result.intentMismatchStatus === 'CRITICAL_RISK_ACTION';
 
+  const isPositiveLow =
+    !isContradiction &&
+    result.overallRisk === 'LOW' &&
+    result.detectedIndicators.length === 0;
+
+  const boxToneClass = isContradiction ? 'critical' : isPositiveLow ? 'neutral' : 'caution';
+
   return (
     <div className="comparison-hero-card">
       <div className="comparison-dual-columns">
@@ -36,22 +44,36 @@ export const MismatchHeroCard: React.FC<MismatchHeroCardProps> = ({ result }) =>
           <div className="comparison-column-label">What This Message Demands</div>
           <div
             className="comparison-column-value"
-            style={{ color: isContradiction ? '#f87171' : '#34d399' }}
+            style={{
+              color: isContradiction ? '#fca5a5' : isPositiveLow ? '#6ee7b7' : '#fde68a',
+            }}
           >
             {requestedActionsText}
           </div>
         </div>
       </div>
 
-      <div
-        className={`mismatch-explanation-box ${
-          isContradiction ? 'critical' : 'neutral'
-        }`}
-      >
-        <div className="mismatch-explanation-title" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+      {result.detectedActions.length > 0 && (
+        <div className="detected-actions-strip" aria-label="Detected requested actions">
+          {result.detectedActions.map((act) => (
+            <div key={act.type} className="detected-action-chip">
+              <span className="detected-action-label">{act.label}</span>
+              <code className="detected-action-snippet">
+                &ldquo;{redactSecrets(act.matchedSnippet)}&rdquo;
+              </code>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className={`mismatch-explanation-box ${boxToneClass}`}>
+        <div
+          className="mismatch-explanation-title"
+          style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
+        >
           {isContradiction ? (
             <ShieldAlert size={18} style={{ color: '#ef4444' }} aria-hidden="true" />
-          ) : result.overallRisk === 'LOW' ? (
+          ) : isPositiveLow ? (
             <CheckCircle size={18} style={{ color: '#10b981' }} aria-hidden="true" />
           ) : (
             <AlertTriangle size={18} style={{ color: '#f59e0b' }} aria-hidden="true" />

@@ -4,7 +4,16 @@ import { MismatchHeroCard } from './MismatchHeroCard';
 import { EvidenceList } from './EvidenceList';
 import { UrlAnalysisCard } from './UrlAnalysisCard';
 import { SafetyRecommendations } from './SafetyRecommendations';
-import { AlertCircle, AlertTriangle, CheckCircle, ShieldAlert, Download, Clock } from 'lucide-react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle,
+  ShieldAlert,
+  Download,
+  Clock,
+  Lock,
+  BarChart3,
+} from 'lucide-react';
 
 interface ResultsDashboardProps {
   result: AnalysisResult;
@@ -21,26 +30,27 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
         return {
           icon: <ShieldAlert size={22} aria-hidden="true" />,
           title: 'CRITICAL WARNING',
-          subtext: 'High-risk security action detected (OTP/PIN/Remote Access demand).',
+          subtext:
+            'The message requests an especially dangerous action (disclosing OTP/password, remote access, or UPI PIN trap).',
         };
       case 'HIGH':
         return {
           icon: <AlertTriangle size={22} aria-hidden="true" />,
-          title: 'HIGH RISK DETECTED',
-          subtext: 'Message contains strong indicators of an intentional payment trap or coercion.',
+          title: 'HIGH RISK',
+          subtext: 'The message contains strong indicators of a potentially harmful request or intent contradiction.',
         };
       case 'CAUTION':
         return {
           icon: <AlertCircle size={22} aria-hidden="true" />,
-          title: 'CAUTION ADVISED',
-          subtext: 'Potentially suspicious indicators detected. Verify independently before acting.',
+          title: 'CAUTION',
+          subtext: 'One or more indicators or actions require independent verification before acting.',
         };
       case 'LOW':
       default:
         return {
           icon: <CheckCircle size={22} aria-hidden="true" />,
           title: 'LOW RISK INDICATORS',
-          subtext: 'No major scam indicators detected by current checks. Authenticity unverified.',
+          subtext: 'No major warning indicators were detected by the current checks. Sender authenticity is unverified.',
         };
     }
   };
@@ -56,7 +66,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
       <div className="card-header-bar">
         <div className="card-title-group">
           <span className="step-indicator-badge" aria-hidden="true">3</span>
-          <h2>Analysis Findings & Risk Evaluation</h2>
+          <h2>Analysis Findings &amp; Risk Evaluation</h2>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -86,7 +96,7 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
       </div>
 
       {/* Top Level Risk Banner */}
-      <div className={`risk-banner ${result.overallRisk}`}>
+      <div className={`risk-banner ${result.overallRisk}`} role="status">
         <div className="risk-badge-headline">
           <div className="risk-badge-icon">{banner.icon}</div>
           <div className="risk-badge-text">
@@ -95,11 +105,21 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
           </div>
         </div>
 
-        <div className="risk-score-display" title="Transparent Heuristic Risk Score (0-100)">
+        <div className="risk-score-display" title="Deterministic Heuristic Risk Score (0-100)">
           <span className="risk-score-num">{result.riskScore}</span>
-          <span className="risk-score-denom">/100</span>
+          <span className="risk-score-denom">/100 heuristic</span>
         </div>
       </div>
+
+      {/* Privacy Reminder when likely secret is detected */}
+      {result.privacyDetection.maskedSnippetNotice && (
+        <div className="privacy-alert-box" role="note">
+          <Lock size={16} style={{ flexShrink: 0, marginTop: '2px', color: '#34d399' }} aria-hidden="true" />
+          <div>
+            <strong>Privacy Protection Active:</strong> {result.privacyDetection.maskedSnippetNotice}
+          </div>
+        </div>
+      )}
 
       {/* Intent Mismatch Hero Card */}
       <MismatchHeroCard result={result} />
@@ -112,6 +132,34 @@ export const ResultsDashboard: React.FC<ResultsDashboardProps> = ({
 
       {/* URL Inspection if applicable */}
       <UrlAnalysisCard urls={result.extractedUrls} />
+
+      {/* Transparent Risk Scoring & Confidence */}
+      <div className="score-breakdown-box">
+        <div className="section-subhead" style={{ marginBottom: '8px' }}>
+          <span>Scoring Breakdown &amp; Confidence</span>
+          <BarChart3 size={14} aria-hidden="true" />
+        </div>
+
+        {result.scoreFactors.length > 0 ? (
+          <ul className="score-factors-list">
+            {result.scoreFactors.map((factor, idx) => (
+              <li key={idx} className="score-factor-row">
+                <span>{factor.label}</span>
+                <span className="score-factor-points">+{factor.points}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p style={{ fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+            No risk-increasing indicators or contradictions contributed points.
+          </p>
+        )}
+
+        <p className="score-confidence-line">
+          <strong>Assessment Confidence:</strong> {result.confidenceAssessment}
+        </p>
+        <p className="score-heuristic-note">{result.heuristicNote}</p>
+      </div>
 
       {/* Tailored Safety Steps */}
       <SafetyRecommendations
